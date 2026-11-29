@@ -40,9 +40,10 @@ function (::Type{T})(x::NamedTuple) where {T<:AbstractNamedArrayPartition}
     return T(ArrayPartition{R, S}(values(x)), names_to_indices)
 end
 
-function named_partition_constructor(X::T) where {T<:AbstractNamedArrayPartition}
-    getfield(parentmodule(T), nameof(T))
+function named_partition_constructor(::Type{T}) where {T <: AbstractNamedArrayPartition}
+    return getfield(parentmodule(T), nameof(T))
 end
+named_partition_constructor(x::AbstractNamedArrayPartition) = named_partition_constructor(typeof(x))
 
 # Note: overloading `getproperty` means we cannot access `NamedArrayPartition` 
 # fields except through `getfield` and accessor functions.
@@ -131,8 +132,8 @@ function Base.similar(x::AbstractNamedArrayPartition{T, A, NT}) where {T, A, NT}
     )
 end
 # broadcasting
-function Base.BroadcastStyle(::Type{T}) where{T<:AbstractNamedArrayPartition}
-    Broadcast.ArrayStyle{T}()
+function Base.BroadcastStyle(::Type{T}) where {T <: AbstractNamedArrayPartition}
+    return Broadcast.ArrayStyle{named_partition_constructor(T)}()
 end
 function Base.similar(bc::Broadcast.Broadcasted{Broadcast.ArrayStyle{T}},
         ::Type{ElType}) where {ElType, T<:AbstractNamedArrayPartition}
@@ -149,8 +150,11 @@ end
 
 # hook into ArrayPartition broadcasting routines
 @inline RecursiveArrayTools.npartitions(x::AbstractNamedArrayPartition) = npartitions(ArrayPartition(x))
-@inline RecursiveArrayTools.unpack(bc::Broadcast.Broadcasted{Broadcast.ArrayStyle{<:AbstractNamedArrayPartition}}, i) = Broadcast.Broadcasted(
-    bc.f, RecursiveArrayTools.unpack_args(i, bc.args))
+@inline function RecursiveArrayTools.unpack(
+        bc::Broadcast.Broadcasted{Broadcast.ArrayStyle{T}}, i
+    ) where {T <: AbstractNamedArrayPartition}
+    return Broadcast.Broadcasted(bc.f, RecursiveArrayTools.unpack_args(i, bc.args))
+end
 @inline RecursiveArrayTools.unpack(x::AbstractNamedArrayPartition, i) = unpack(ArrayPartition(x), i)
 
 function Base.copy(A::AbstractNamedArrayPartition{T, S, NT}) where {T, S, NT}
@@ -171,8 +175,9 @@ end
     Tconstr(f, N, getfield(x, :names_to_indices))
 end
 
-@inline function Base.copyto!(dest::AbstractNamedArrayPartition,
-        bc::Broadcast.Broadcasted{Broadcast.ArrayStyle{<:AbstractNamedArrayPartition}})
+@inline function Base.copyto!(
+        dest::AbstractNamedArrayPartition, bc::Broadcast.Broadcasted{Broadcast.ArrayStyle{T}}
+    ) where {T <: AbstractNamedArrayPartition}
     N = npartitions(dest, bc)
     @inline function f(i)
         copyto!(ArrayPartition(dest).x[i], unpack(bc, i))

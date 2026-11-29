@@ -36,3 +36,34 @@ using RecursiveArrayTools, Test, ArrayInterface
     @test typeof((x -> x[1]).(x)) <: NamedArrayPartition
     @test typeof(map(x -> x[1], x)) <: NamedArrayPartition
 end
+
+@testset "NamedArrayPartition broadcast across parameter types" begin
+    x = NamedArrayPartition(a = [1], b = [2, 3, 4])
+    y = NamedArrayPartition(b = [10.0, 20.0, 30.0], a = [40.0])
+
+    result = @. x + 2 * y
+    @test result isa NamedArrayPartition
+    if result isa NamedArrayPartition
+        @test propertynames(result) == (:a, :b)
+        @test result.a == [21.0, 41.0, 61.0]
+        @test result.b == [82.0, 83.0, 84.0]
+    end
+
+    @test_throws DimensionMismatch broadcast!(+, copy(x), x, y)
+
+    a = [10, 20]
+    b = [30, 40, 50, 60]
+    views = NamedArrayPartition(b = view(a, 1:1), a = view(b, 2:4))
+    result = x .+ views
+    @test result isa NamedArrayPartition
+    if result isa NamedArrayPartition
+        @test propertynames(result) == (:a, :b)
+        @test result.a == [11]
+        @test result.b == [42, 53, 64]
+    end
+
+    dest = copy(x)
+    @test broadcast!(+, dest, x, views) === dest
+    @test dest.a == [11]
+    @test dest.b == [42, 53, 64]
+end
