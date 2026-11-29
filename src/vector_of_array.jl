@@ -669,6 +669,13 @@ function _is_numeric_row(A::AbstractVectorOfArray, front)
     return all(idx -> idx isa Int, front) && isconcretetype(T) && T <: Number
 end
 
+@noinline function _check_empty_row_bounds(A, front, col_idxs)
+    # With no selected state to index, use the logical inner shape, including linear indexing.
+    inner = CartesianIndices(Base.front(axes(A)))
+    checkbounds(Bool, inner, front...) || throw(BoundsError(A, (front..., col_idxs)))
+    return nothing
+end
+
 Base.@propagate_inbounds function _getindex(
         A::AbstractVectorOfArray, ::NotSymbolic,
         I::Union{Int, AbstractArray{Int}, AbstractArray{Bool}, Colon}...
@@ -680,6 +687,9 @@ Base.@propagate_inbounds function _getindex(
     front = Base.front(I)
     if _is_numeric_row(A, front)
         cols = col_idxs isa Colon ? vec(A.u) : view(A.u, col_idxs)
+        @boundscheck if !isempty(front) && isempty(cols)
+            _check_empty_row_bounds(A, front, col_idxs)
+        end
         return [u[front...] for u in cols]
     end
     return stack(getindex.(A.u[col_idxs], tuple.(front)...))
@@ -707,6 +717,9 @@ Base.@propagate_inbounds function _getindex(
         return DiffEqArray(u_slice, A.t[col_idxs], parameter_values(A), symbolic_container(A))
     elseif _is_numeric_row(A, front)
         cols = col_idxs isa Colon ? vec(A.u) : view(A.u, col_idxs)
+        @boundscheck if !isempty(front) && isempty(cols)
+            _check_empty_row_bounds(A, front, col_idxs)
+        end
         return [u[front...] for u in cols]
     else
         # Prefix indices are not all Colons or all Ints - do the same as VectorOfArray

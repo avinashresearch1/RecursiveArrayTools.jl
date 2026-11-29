@@ -445,3 +445,34 @@ y = 2 * x
         @test same(X[2, 1:2], stack(getindex.(X.u[1:2], 2)))
     end
 end
+
+@testset "Empty column selections check scalar prefix bounds" begin
+    states = [[1.0, 2.0], [3.0, 4.0]]
+    for A in (VectorOfArray(states), DiffEqArray(states, [0.0, 1.0]))
+        for cols in (1:0, Int[], falses(2))
+            @test (A[2, cols]::Vector{Float64}) == Float64[]
+            @test_throws BoundsError A[0, cols]
+            @test_throws BoundsError A[3, cols]
+        end
+    end
+
+    matrices = [reshape(Float64.(1:6), 2, 3) for _ in 1:2]
+    for A in (VectorOfArray(matrices), DiffEqArray(matrices, [0.0, 1.0]))
+        @test (A[2, 3, Int[]]::Vector{Float64}) == Float64[]
+        @test (A[6, Int[]]::Vector{Float64}) == Float64[]
+        @test_throws BoundsError A[3, 1, Int[]]
+        @test_throws BoundsError A[1, 4, Int[]]
+        @test_throws BoundsError A[7, Int[]]
+    end
+
+    A = VectorOfArray(states)
+    for cols in (1:0, Int[], falses(2))
+        @test isempty(A[cols])
+    end
+
+    ragged = [[1.0], [2.0, 3.0]]
+    for A in (VectorOfArray(ragged), DiffEqArray(ragged, [0.0, 1.0]))
+        @test (A[2, Int[]]::Vector{Float64}) == Float64[]
+        @test_throws BoundsError A[3, Int[]]
+    end
+end
